@@ -9,10 +9,14 @@
 
 Muninn is a macOS-first personal AI assistant built with Tauri 2 + Rust. It runs as a single tray-resident process — no daemon, no separate backend — with a vanilla-JS tile dashboard as the frontend. Two small Swift helpers (Apple Maps and on-device transcription) are bundled alongside the app.
 
+<p align="center">
+  <img src="assets/screenshots/chat-maps.png" alt="A Muninn chat finding coffee shops near the Ferry Building, with an Apple Maps card and the answer" width="900">
+</p>
+
 ## Features
 
 - **Tile dashboard** — chat, tasks, skills, library (memory, skills, content), and activity log tiles in a grid, with pop-out windows and persisted layouts, plus a quick-ask overlay on a global shortcut
-- **Agent chat** — OpenAI-compatible and Anthropic-compatible providers (OpenAI, MiniMax, Meta, custom endpoints) with a shared in-Rust tool loop, streaming, stop, image input, chat history with pin/rename/search/export, and automatic context summarizing for long chats
+- **Agent chat** — 14 model providers over OpenAI- and Anthropic-compatible APIs (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, MiniMax, Meta, any custom OpenAI-compatible endpoint, and more) with a shared in-Rust tool loop, streaming, stop, image input, chat history with pin/rename/search/export, and automatic context summarizing for long chats
 - **Tools** — workspace-scoped files, search and shell (with background processes), git/code/test tools, web search and fetch, image generation, Apple Maps places and directions (no API key), screen capture and app launching, headless page capture, PDF creation from HTML, Apple Mail (drafts only) and Calendar. Only a core set is sent to the model up front; the rest load on demand by group
 - **Subagents** — the model can hand self-contained work to isolated subagents, several running at once
 - **Skills** — reusable instructions in the standard Agent Skills layout (`SKILL.md` + reference files), run with `/name` in chat or pinned to a task
@@ -21,6 +25,14 @@ Muninn is a macOS-first personal AI assistant built with Tauri 2 + Rust. It runs
 - **Scheduled tasks** — natural-language schedules (`every 30s`, `daily at 09:00`, `every monday at 10:00`), task chaining with condition gates, per-run history, and per-task workspace and skill targeting
 - **Voice input** — on-device transcription by a Swift sidecar (Apple SpeechAnalyzer on macOS 26, SFSpeechRecognizer before that), with cloud Whisper (Groq/OpenAI) as fallback
 - **Safety boundaries** — workspace-scoped file access, dangerous-command detection with in-chat approval, optional LLM verification of commands, approval before the agent creates skills or changes safety settings, and secret redaction for anything crossing into the webview
+
+## Screenshots
+
+| Scheduled tasks | Connections |
+| --- | --- |
+| <img src="assets/screenshots/tasks.png" alt="Tasks view with three scheduled tasks" width="440"> | <img src="assets/screenshots/connections.png" alt="Connections window with the model provider, Mac apps, services and MCP servers" width="440"> |
+
+Screenshots were taken with a fresh profile and a free OpenRouter model.
 
 ## Prerequisites
 
