@@ -11,7 +11,7 @@ Muninn is a macOS-first personal AI assistant built with Tauri 2 + Rust. It runs
 - **Skills** — reusable instructions in the standard Agent Skills layout (`SKILL.md` + reference files), run with `/name` in chat or pinned to a task
 - **Memory** — markdown notes the model reads and writes itself, with your profile and an index added to every prompt
 - **Connections** — one window for provider keys, model switching, turning tool groups and single tools on or off, and adding MCP servers
-- **Scheduled tasks** — natural-language schedules (`every 30s`, `daily at 09:00`, `every monday at 10:00`), task chaining with condition gates, per-run history, and per-task workspace and skill targeting
+- **Scheduled tasks** — natural-language schedules (`every 30s`, `daily at 09:00`, `every monday at 10:00`, `every weekday at 08:00`), task chaining with condition gates, per-run history, and per-task workspace and skill targeting
 - **Voice input** — on-device transcription by a Swift sidecar (Apple SpeechAnalyzer on macOS 26, SFSpeechRecognizer before that), with cloud Whisper (Groq/OpenAI) as fallback
 - **Safety boundaries** — workspace-scoped file access, dangerous-command detection with in-chat approval, optional LLM verification of commands, approval before the agent creates skills or changes safety settings, and secret redaction for anything crossing into the webview
 
