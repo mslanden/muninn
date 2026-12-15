@@ -1,4 +1,11 @@
-# Muninn
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/raven-white.svg">
+    <img src="assets/logo/raven-black.svg" alt="Muninn raven logo" width="120">
+  </picture>
+</p>
+
+<h1 align="center">Muninn</h1>
 
 Muninn is a macOS-first personal AI assistant built with Tauri 2 + Rust. It runs as a single tray-resident process — no daemon, no separate backend — with a vanilla-JS tile dashboard as the frontend. Two small Swift helpers (Apple Maps and on-device transcription) are bundled alongside the app.
 
