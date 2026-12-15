@@ -66,6 +66,12 @@ fn parse_chain_next(chain_next: &str) -> Vec<i64> {
     trimmed.parse().map(|id| vec![id]).unwrap_or_default()
 }
 
+/// The schedule strings `next_run_from_schedule` accepts, for "unparseable schedule" errors.
+pub const SUPPORTED_FORMATS: &str = "'every 30s' / 'every 5m' / 'every 2h' / 'every 1d', \
+    'daily at HH:MM', 'every <day> at HH:MM' (e.g. 'every monday at 10:00'), \
+    'every weekday at HH:MM' (Mon-Fri, also 'weekdays at HH:MM'), \
+    'every weekend at HH:MM' (Sat-Sun, also 'weekends at HH:MM'), 'hourly', 'daily'";
+
 /// Parse a human-friendly schedule string into the next run time from `now`.
 ///
 /// Supported formats:
@@ -77,6 +83,8 @@ fn parse_chain_next(chain_next: &str) -> Vec<i64> {
 ///   "daily at 14:30"         → every day at 14:30
 ///   "every monday at 10:00"  → weekly on monday at 10:00
 ///   "every friday at 17:00"  → weekly on friday at 17:00
+///   "every weekday at 08:00" → Monday–Friday at 08:00 (also "weekdays at 08:00")
+///   "every weekend at 10:00" → Saturday and Sunday at 10:00 (also "weekends at 10:00")
 ///   "hourly"                 → every hour on the hour
 ///   "daily"                  → every day at midnight
 pub fn next_run_from_schedule(schedule: &str, from: NaiveDateTime) -> Option<NaiveDateTime> {
@@ -89,7 +97,7 @@ pub fn next_run_from_schedule(schedule: &str, from: NaiveDateTime) -> Option<Nai
     if s.starts_with("every ") {
         let rest = s[6..].trim();
 
-        // "every <weekday> at HH:MM"
+        // "every <day> at HH:MM" / "every weekday at HH:MM" / "every weekend at HH:MM"
         if let Some(next) = parse_weekly_at(rest, from) {
             return Some(next);
         }
@@ -97,6 +105,13 @@ pub fn next_run_from_schedule(schedule: &str, from: NaiveDateTime) -> Option<Nai
         // "every 30m" style
         if let Some(delta) = parse_interval(rest) {
             return Some(from + delta);
+        }
+    }
+
+    // "weekdays at HH:MM" / "weekends at HH:MM"
+    if s.starts_with("weekdays at ") || s.starts_with("weekends at ") {
+        if let Some(next) = parse_weekly_at(&s, from) {
+            return Some(next);
         }
     }
 
@@ -174,27 +189,36 @@ fn parse_weekday(s: &str) -> Option<Weekday> {
     }
 }
 
+const WEEKDAYS: &[Weekday] = &[Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];
+const WEEKEND: &[Weekday] = &[Weekday::Sat, Weekday::Sun];
+
+/// The days a schedule's day phrase covers: one named day, or the weekday/weekend groups.
+fn parse_days(s: &str) -> Option<Vec<Weekday>> {
+    match s {
+        "weekday" | "weekdays" => Some(WEEKDAYS.to_vec()),
+        "weekend" | "weekends" => Some(WEEKEND.to_vec()),
+        _ => parse_weekday(s).map(|day| vec![day]),
+    }
+}
+
 fn parse_weekly_at(rest: &str, from: NaiveDateTime) -> Option<NaiveDateTime> {
-    // rest = "monday at 10:00"
+    // rest = "monday at 10:00" / "weekday at 08:00" / "weekends at 10:00"
     let parts: Vec<&str> = rest.splitn(2, " at ").collect();
     if parts.len() != 2 {
         return None;
     }
-    let weekday = parse_weekday(parts[0].trim())?;
+    let days = parse_days(parts[0].trim())?;
     let time = parse_hhmm(parts[1].trim())?;
+    next_on_days_at(&days, time, from)
+}
 
-    let current_weekday = from.weekday();
-    let days_ahead = (weekday.num_days_from_monday() as i64
-        - current_weekday.num_days_from_monday() as i64
-        + 7)
-        % 7;
-
-    let candidate = from.date().and_time(time) + TimeDelta::days(days_ahead);
-    if candidate > from {
-        Some(candidate)
-    } else {
-        Some(candidate + TimeDelta::days(7))
-    }
+/// The first `time` strictly after `from` that falls on one of `days` — later today
+/// if today matches and the time hasn't passed, else the next matching day.
+fn next_on_days_at(days: &[Weekday], time: NaiveTime, from: NaiveDateTime) -> Option<NaiveDateTime> {
+    // Eight candidates (today through the same weekday next week) always cover a match.
+    (0..=7)
+        .map(|offset| from.date().and_time(time) + TimeDelta::days(offset))
+        .find(|candidate| *candidate > from && days.contains(&candidate.weekday()))
 }
 
 /// Next run from either schedule shape, anchored at `from` (schedule_config wins).
@@ -993,6 +1017,84 @@ mod tests {
         let from = dt(2026, 3, 10, 8, 0);
         let next = next_run_from_schedule("every friday at 17:00", from).unwrap();
         assert_eq!(next, dt(2026, 3, 13, 17, 0));
+    }
+
+    #[test]
+    fn test_weekly_same_day_rolls_to_next_week_once_passed() {
+        // Tuesday 18:00, "every tuesday at 17:00" → next Tuesday.
+        let from = dt(2026, 3, 10, 18, 0);
+        let next = next_run_from_schedule("every tuesday at 17:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 17, 17, 0));
+    }
+
+    #[test]
+    fn weekday_on_friday_after_the_time_rolls_over_to_monday() {
+        // March 13, 2026 is a Friday.
+        let from = dt(2026, 3, 13, 9, 0);
+        let next = next_run_from_schedule("every weekday at 08:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 16, 8, 0));
+    }
+
+    #[test]
+    fn weekday_on_saturday_goes_to_monday() {
+        let from = dt(2026, 3, 14, 7, 0);
+        let next = next_run_from_schedule("weekdays at 08:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 16, 8, 0));
+    }
+
+    #[test]
+    fn weekend_on_wednesday_goes_to_saturday() {
+        // March 11, 2026 is a Wednesday.
+        let from = dt(2026, 3, 11, 12, 0);
+        let next = next_run_from_schedule("every weekend at 10:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 14, 10, 0));
+    }
+
+    #[test]
+    fn weekend_on_saturday_after_the_time_goes_to_sunday() {
+        let from = dt(2026, 3, 14, 11, 0);
+        let next = next_run_from_schedule("weekends at 10:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 15, 10, 0));
+    }
+
+    #[test]
+    fn weekday_same_day_before_the_time_runs_today() {
+        // Wednesday 07:30 → today at 08:00.
+        let from = dt(2026, 3, 11, 7, 30);
+        let next = next_run_from_schedule("every weekday at 08:00", from).unwrap();
+        assert_eq!(next, dt(2026, 3, 11, 8, 0));
+        // Exactly at the time counts as passed → tomorrow.
+        let next = next_run_from_schedule("every weekday at 08:00", dt(2026, 3, 11, 8, 0)).unwrap();
+        assert_eq!(next, dt(2026, 3, 12, 8, 0));
+    }
+
+    #[test]
+    fn weekday_and_weekend_spellings_parse() {
+        let from = dt(2026, 3, 11, 12, 0); // Wednesday
+        for s in [
+            "every weekday at 08:00",
+            "Every Weekday at 08:00",
+            "weekdays at 08:00",
+            "WEEKDAYS AT 8:00",
+            "  every weekdays at 08:00  ",
+        ] {
+            assert_eq!(next_run_from_schedule(s, from), Some(dt(2026, 3, 12, 8, 0)), "{s}");
+        }
+        for s in ["every weekend at 10:00", "Weekends at 10:00", "every weekends at 10:00"] {
+            assert_eq!(next_run_from_schedule(s, from), Some(dt(2026, 3, 14, 10, 0)), "{s}");
+        }
+        for bad in ["weekday at 08:00", "every weekday", "weekdays at 25:00", "every weekday at noon"] {
+            assert!(next_run_from_schedule(bad, from).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn weekday_scheduled_run_stays_drift_free() {
+        // Friday's 08:00 slot finishing at 08:04 → Monday 08:00, anchored on the slot.
+        let next = next_run_after_run(
+            "every weekday at 08:00", "", "2026-03-13T08:00:00", dt(2026, 3, 13, 8, 4), false,
+        );
+        assert_eq!(next, "2026-03-16T08:00:00");
     }
 
     #[test]

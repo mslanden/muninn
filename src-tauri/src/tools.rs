@@ -2788,10 +2788,10 @@ pub(crate) fn create_task_tool(
     // (empty next_run, never fires) — reject it with the supported formats.
     if !schedule.trim().is_empty() && compute_next_run(&schedule, "").is_empty() {
         return Err(format!(
-            "unparseable schedule '{}'. Supported formats: 'every 30s' / 'every 5m' / 'every 2h' / 'every 1d', \
-             'daily at HH:MM', 'every <weekday> at HH:MM' (e.g. 'every monday at 10:00'), 'hourly', 'daily'. \
+            "unparseable schedule '{}'. Supported formats: {}. \
              Omit schedule entirely for a one-shot (set next_run) or a manual/chain-only task.",
-            schedule
+            schedule,
+            crate::scheduler::SUPPORTED_FORMATS
         ));
     }
     if next_run.trim().is_empty() {
@@ -2901,10 +2901,10 @@ pub(crate) fn update_task_tool(
             && crate::scheduler::next_run_from_schedule(s, chrono::Local::now().naive_local()).is_none()
         {
             return Err(format!(
-                "unparseable schedule '{}'. Supported formats: 'every 30s' / 'every 5m' / 'every 2h' / 'every 1d', \
-                 'daily at HH:MM', 'every <weekday> at HH:MM' (e.g. 'every monday at 10:00'), 'hourly', 'daily'. \
+                "unparseable schedule '{}'. Supported formats: {}. \
                  Pass an empty string to clear the schedule (manual/chain-only task).",
-                s
+                s,
+                crate::scheduler::SUPPORTED_FORMATS
             ));
         }
     }
